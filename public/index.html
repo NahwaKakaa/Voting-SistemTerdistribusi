@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sistem E-Voting Pro</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.29/jspdf.plugin.autotable.min.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+
+    <style>
+        body { transition: background 0.3s, color 0.3s; background-color: #f4f6f9; }
+        .dark-mode { background-color: #1a1a1a; color: #f0f0f0; }
+        .dark-mode .card { background-color: #2d2d2d; color: white; border-color: #444; }
+        .dark-mode .navbar { background-color: #222 !important; }
+        .dark-mode .list-group-item { background-color: #2d2d2d; color: white; border-color: #444; }
+        .log-box { max-height: 250px; overflow-y: auto; font-size: 0.8rem; }
+        .status-badge { font-weight: bold; padding: 5px 10px; border-radius: 5px; }
+        .bg-open { background-color: #d1e7dd; color: #0f5132; }
+        .bg-closed { background-color: #f8d7da; color: #842029; }
+        
+        #authOverlay { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(255,255,255,0.9); z-index: 9999; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(5px); }
+        .dark-mode #authOverlay { background:rgba(0,0,0,0.9); }
+    </style>
+</head>
+<body>
+
+    <div id="authOverlay">
+        <div class="card p-4 shadow-lg" style="width: 350px;">
+            <h3 class="text-center text-primary fw-bold mb-3">E-VOTE LOGIN</h3>
+            <input type="text" id="uInput" class="form-control mb-2" placeholder="Username">
+            <input type="password" id="pInput" class="form-control mb-3" placeholder="Password">
+            <button class="btn btn-primary w-100" onclick="authAction()" id="authBtn">Masuk</button>
+            <div class="text-center mt-2">
+                <small onclick="toggleAuth()" id="authToggle" style="cursor:pointer; color:blue;">Daftar Akun Baru</small>
+            </div>
+        </div>
+    </div>
+
+    <div id="appContainer" style="display: none;">
+        <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm px-4 mb-4">
+            <a class="navbar-brand fw-bold text-primary" href="#"><i class="fas fa-vote-yea"></i> QuickVote</a>
+            <div class="ms-auto d-flex align-items-center gap-3">
+                <div id="votingStatusBadge" class="status-badge bg-open">STATUS: OPEN</div>
+                <button class="btn btn-sm btn-outline-secondary" onclick="toggleDarkMode()"><i class="fas fa-moon"></i></button>
+                <div class="vr"></div>
+                <span class="fw-bold" id="userDisplay">User</span>
+                <button class="btn btn-sm btn-danger" onclick="logout()"><i class="fas fa-power-off"></i></button>
+            </div>
+        </nav>
+
+        <div class="container">
+            <div class="row">
+                <div class="col-lg-8">
+                    <div class="card shadow-sm mb-4">
+                        <div class="card-header d-flex justify-content-between align-items-center">
+                            <span>Hasil Real-Time</span>
+                            <button onclick="exportPDF()" class="btn btn-sm btn-warning"><i class="fas fa-file-pdf"></i> Download PDF</button>
+                        </div>
+                        <div class="card-body">
+                            <canvas id="voteChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div id="votingSection" class="card shadow-sm mb-4 d-none">
+                        <div class="card-header bg-primary text-white">Bilik Suara</div>
+                        <div class="card-body text-center p-4">
+                            <h5 id="voteInstruction">Silakan pilih kandidat:</h5>
+                            <div id="voteButtons" class="d-flex flex-wrap justify-content-center gap-2 mt-3"></div>
+                        </div>
+                    </div>
+
+                    <div id="votedAlert" class="alert alert-success d-none text-center">
+                        <h4><i class="fas fa-check-circle"></i> Suara Masuk!</h4>
+                        <p>Terima kasih telah berpartisipasi dalam demokrasi ini.</p>
+                    </div>
+                </div>
+
+                <div class="col-lg-4">
+                    <div id="adminTools" class="card shadow-sm border-primary mb-3 d-none">
+                        <div class="card-header bg-primary text-white"><i class="fas fa-cogs"></i> Kontrol Admin</div>
+                        <div class="card-body d-grid gap-2">
+                            <button id="btnToggleStatus" class="btn btn-outline-warning fw-bold" onclick="toggleStatus()">
+                                <i class="fas fa-lock"></i> TUTUP VOTING
+                            </button>
+                            
+                            <button class="btn btn-outline-success fw-bold" onclick="celebrate()">
+                                <i class="fas fa-trophy"></i> UMUMKAN PEMENANG
+                            </button>
+                            <hr>
+                            
+                            <div class="input-group">
+                                <input type="text" id="newCand" class="form-control" placeholder="Nama Calon...">
+                                <button class="btn btn-secondary" onclick="adminAdd()">+</button>
+                            </div>
+
+                            <div id="deleteList" class="mt-2"></div>
+                            
+                            <button onclick="adminReset()" class="btn btn-danger btn-sm mt-3">RESET SEMUA DATA</button>
+                        </div>
+                    </div>
+
+                    <div id="adminLogs" class="card shadow-sm d-none">
+                        <div class="card-header"><i class="fas fa-history"></i> Log Aktivitas</div>
+                        <div class="card-body p-0">
+                            <div id="logContainer" class="log-box p-2"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        let isRegister = false;
+        let currentUser = null;
+        let chartInstance = null;
+        let currentCandidates = [];
+        let isVotingOpen = true;
+
+        // --- AUTH & SYSTEM ---
+        function toggleAuth() {
+            isRegister = !isRegister;
+            document.getElementById('authBtn').innerText = isRegister ? 'Daftar' : 'Masuk';
+            document.getElementById('authToggle').innerText = isRegister ? 'Sudah punya akun? Login' : 'Daftar Akun Baru';
+        }
+        
+        async function authAction() {
+            const u = document.getElementById('uInput').value;
+            const p = document.getElementById('pInput').value;
+            const url = isRegister ? '/api/register' : '/api/login';
+            const res = await fetch(url, { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({username:u, password:p}) });
+            const data = await res.json();
+            if(data.ok) {
+                if(isRegister) { Swal.fire('Sukses', 'Silakan Login', 'success'); toggleAuth(); }
+                else location.reload();
+            } else Swal.fire('Gagal', data.msg, 'error');
+        }
+
+        async function logout() { await fetch('/api/logout', {method:'POST'}); location.reload(); }
+
+        // --- INIT ---
+        fetch('/api/session').then(r => r.json()).then(user => {
+            if(user) {
+                currentUser = user;
+                document.getElementById('authOverlay').style.display = 'none';
+                document.getElementById('appContainer').style.display = 'block';
+                document.getElementById('userDisplay').innerText = user.username.toUpperCase();
+                
+                if(user.role === 'admin') {
+                    document.getElementById('adminTools').classList.remove('d-none');
+                    document.getElementById('adminLogs').classList.remove('d-none');
+                } else {
+                    if(user.hasVoted) document.getElementById('votedAlert').classList.remove('d-none');
+                    else document.getElementById('votingSection').classList.remove('d-none');
+                }
+            }
+        });
+
+        // --- SOCKET LISTENER ---
+        socket.on('initData', ({candidates, logs, isOpen}) => {
+            currentCandidates = candidates;
+            updateChart(candidates);
+            updateLogs(logs);
+            updateStatusUI(isOpen);
+            renderButtons(candidates);
+        });
+
+        socket.on('updateData', (data) => {
+            currentCandidates = data;
+            updateChart(data);
+            renderButtons(data);
+        });
+
+        socket.on('updateLogs', (logs) => updateLogs(logs));
+        
+        socket.on('statusChanged', (isOpen) => updateStatusUI(isOpen));
+
+        socket.on('voteSuccess', () => {
+            document.getElementById('votingSection').classList.add('d-none');
+            document.getElementById('votedAlert').classList.remove('d-none');
+            Swal.fire('Berhasil', 'Suara Anda terekam!', 'success');
+        });
+
+        socket.on('errorMsg', (msg) => Swal.fire('Gagal', msg, 'error'));
+
+        socket.on('triggerConfetti', () => {
+            // Efek Kembang Api Digital
+            var duration = 3 * 1000;
+            var animationEnd = Date.now() + duration;
+            var defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0 };
+            var random = (min, max) => Math.random() * (max - min) + min;
+            var interval = setInterval(function() {
+                var timeLeft = animationEnd - Date.now();
+                if (timeLeft <= 0) return clearInterval(interval);
+                var particleCount = 50 * (timeLeft / duration);
+                confetti(Object.assign({}, defaults, { particleCount, origin: { x: random(0.1, 0.3), y: Math.random() - 0.2 } }));
+                confetti(Object.assign({}, defaults, { particleCount, origin: { x: random(0.7, 0.9), y: Math.random() - 0.2 } }));
+            }, 250);
+            
+            Swal.fire({
+                title: 'PEMENANG TELAH DITENTUKAN!',
+                text: 'Cek grafik untuk melihat hasil akhir.',
+                imageUrl: 'https://media.giphy.com/media/26tOZ42Mg6pbTUPvy/giphy.gif',
+                imageWidth: 200,
+                backdrop: `rgba(0,0,123,0.4)`
+            });
+        });
+
+        socket.on('globalReset', () => location.reload());
+
+        // --- UI FUNCTIONS ---
+        function updateStatusUI(isOpen) {
+            isVotingOpen = isOpen;
+            const badge = document.getElementById('votingStatusBadge');
+            const btn = document.getElementById('btnToggleStatus');
+            const voteSec = document.getElementById('votingSection');
+
+            if(isOpen) {
+                badge.innerText = "STATUS: OPEN";
+                badge.className = "status-badge bg-open";
+                if(btn) btn.innerHTML = '<i class="fas fa-lock"></i> TUTUP VOTING';
+                if(currentUser && !currentUser.hasVoted && currentUser.role !== 'admin') voteSec.classList.remove('d-none');
+            } else {
+                badge.innerText = "STATUS: CLOSED";
+                badge.className = "status-badge bg-closed";
+                if(btn) btn.innerHTML = '<i class="fas fa-lock-open"></i> BUKA VOTING';
+                voteSec.classList.add('d-none'); // Sembunyikan form vote user
+            }
+        }
+
+        function updateChart(data) {
+            const ctx = document.getElementById('voteChart').getContext('2d');
+            if(chartInstance) chartInstance.destroy();
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: data.map(c => c.name),
+                    datasets: [{ label: 'Suara', data: data.map(c => c.votes), backgroundColor: ['#0d6efd', '#6610f2', '#6f42c1', '#d63384'], borderWidth: 1 }]
+                },
+                options: { responsive: true, scales: { y: { beginAtZero: true, ticks: {stepSize: 1} } } }
+            });
+        }
+
+        function renderButtons(data) {
+            const container = document.getElementById('voteButtons');
+            const delList = document.getElementById('deleteList');
+            if(container) container.innerHTML = '';
+            if(delList) delList.innerHTML = '';
+
+            data.forEach(c => {
+                // User Button
+                if(container) {
+                    const btn = document.createElement('button');
+                    btn.className = 'btn btn-outline-primary px-3 py-2';
+                    btn.innerHTML = `<b>${c.name}</b>`;
+                    btn.onclick = () => confirmVote(c.id, c.name);
+                    container.appendChild(btn);
+                }
+                // Admin Delete List
+                if(delList) {
+                    delList.innerHTML += `<div class="d-flex justify-content-between p-1 border-bottom"><small>${c.name} (${c.votes})</small> <a href="#" class="text-danger" onclick="socket.emit('adminDelete', ${c.id})">&times;</a></div>`;
+                }
+            });
+        }
+
+        function updateLogs(logs) {
+            document.getElementById('logContainer').innerHTML = logs.map(l => `<div class="border-bottom p-1"><span class="fw-bold">${l.message}</span> <small class="text-muted float-end">${l.time}</small></div>`).join('');
+        }
+
+        // --- ACTIONS ---
+        function confirmVote(id, name) {
+            if(!isVotingOpen) return Swal.fire('Tutup', 'Voting sedang ditutup Admin.', 'warning');
+            Swal.fire({ title: `Pilih ${name}?`, icon: 'question', showCancelButton: true }).then(r => {
+                if(r.isConfirmed) socket.emit('vote', {id, username: currentUser.username});
+            });
+        }
+
+        function adminAdd() {
+            const val = document.getElementById('newCand').value;
+            if(val) { socket.emit('adminAdd', val); document.getElementById('newCand').value = ''; }
+        }
+        
+        function toggleStatus() { socket.emit('adminToggleStatus'); }
+        function celebrate() { socket.emit('adminCelebrate'); }
+        function adminReset() { 
+            Swal.fire({ title:'Reset Total?', text:'Semua data akan hilang!', icon:'warning', showCancelButton:true, confirmButtonColor:'#d33'}).then(r => { if(r.isConfirmed) socket.emit('adminReset'); }); 
+        }
+
+        // --- EXTRAS ---
+        function toggleDarkMode() {
+            document.body.classList.toggle('dark-mode');
+        }
+
+        function exportPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            
+            doc.text("Laporan Hasil E-Voting", 10, 10);
+            doc.text(`Dicetak oleh: ${currentUser.username}`, 10, 20);
+            doc.text(`Waktu: ${new Date().toLocaleString()}`, 10, 30);
+            
+            const tableData = currentCandidates.map(c => [c.name, c.votes]);
+            
+            doc.autoTable({
+                head: [['Nama Kandidat', 'Jumlah Suara']],
+                body: tableData,
+                startY: 40,
+            });
+
+            doc.save("Laporan_Voting.pdf");
+        }
+    </script>
+</body>
+</html>

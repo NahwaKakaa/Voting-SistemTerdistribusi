@@ -1,0 +1,14 @@
+[
+  {
+    "username": "admin",
+    "password": "$2b$10$dKJtHvD0MNzhG88SEjvs1.8g9AZAy/cVz059ivowLCTkWap/h8fEm",
+    "role": "admin",
+    "hasVoted": false
+  },
+  {
+    "username": "nahwa",
+    "password": "$2b$10$3zVoa60QA5j68u8n4iYxPuKdlsY/F/rbJiFqYVkwd17hAH5SSfOpy",
+    "role": "user",
+    "hasVoted": false
+  }
+]

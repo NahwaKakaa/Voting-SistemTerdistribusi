@@ -1,0 +1,20 @@
+[
+  {
+    "username": "admin",
+    "password": "$2b$10$2hLZdXm8lmtdIAYXb.kbSu0cmMP.E0xJyExp5P5pDSgPtjpOu1YBW",
+    "role": "admin",
+    "hasVoted": false
+  },
+  {
+    "username": "nahwa",
+    "password": "$2b$10$bKu1xITAxWtph3reAXuf2ufs1gU5MopxSsjUqVWYrkf.UN6ZEhd6O",
+    "role": "user",
+    "hasVoted": false
+  },
+  {
+    "username": "Wawan",
+    "password": "$2b$10$U0ikPK5CCIZMT9UAGOwe3./qRuu2mvVNKCdbJrPAd35lOf/5Lded2",
+    "role": "user",
+    "hasVoted": false
+  }
+]
